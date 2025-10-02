@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>QR & Barcode Scanner (Auto with Permission)</title>
+  <style>
+    body{font-family:Inter, system-ui, Roboto, Arial; background:#f4f6f8; margin:0; padding:18px; color:#111;text-align:center}
+    .card{background:#fff;border-radius:12px;padding:18px;box-shadow:0 6px 18px rgba(20,20,30,0.06);max-width:500px;margin:0 auto}
+    h1{margin:0 0 12px;font-size:20px}
+    #reader{width:100%;min-height:320px;border-radius:8px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center;margin-top:10px;color:#fff}
+    #result{margin-top:12px;padding:10px;border-radius:8px;background:#f7f9fc;border:1px dashed #e2e8f0;color:#0b0b0b;word-break:break-all}
+    .footer{margin-top:12px;font-size:13px;color:#666}
+  </style>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/minified/html5-qrcode.min.js"></script>
+</head>
+<body>
+  <div class="card">
+    <h1>QR & Barcode Scanner</h1>
+    <div id="reader">Waiting for camera permission...</div>
+    <div id="result">No result yet</div>
+    <div class="footer">Tip: Page must be served over HTTPS or localhost to access camera.</div>
+  </div>
+
+  <script>
+    const readerId = 'reader';
+    let scanner = null;
+    const resultDiv = document.getElementById('result');
+    const readerEl = document.getElementById('reader');
+
+    function setResult(text, success=true) {
+      resultDiv.innerHTML = '<strong>' + (success ? 'Result:' : 'Info:') + '</strong> ' + text;
+    }
+
+    function formats() {
+      const F = window.Html5QrcodeSupportedFormats || {};
+      return [F.QR_CODE, F.CODE_128, F.CODE_39, F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.ITF].filter(Boolean);
+    }
+
+    async function requestPermissionAndStart() {
+      try {
+        // Ask explicitly for permission
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        stream.getTracks().forEach(track => track.stop()); // immediately stop test stream
+
+        startScanner();
+      } catch (err) {
+        readerEl.innerHTML = "🚫 Camera permission denied or not available.<br>" + err;
+      }
+    }
+
+    function startScanner() {
+      scanner = new Html5Qrcode(readerId, { verbose: true });
+      const config = { fps: 10, qrbox: { width: 300, height: 200 }, formatsToSupport: formats() };
+
+      scanner.start(
+        { facingMode: 'environment' },
+        config,
+        (decodedText) => {
+          setResult(escapeHtml(decodedText), true);
+          // stop after first scan
+          scanner.stop().catch(()=>{});
+        },
+        (errorMessage) => {
+          // display scanning status occasionally
+          if (errorMessage && errorMessage.toLowerCase().includes("not found")) {
+            setResult("Scanning... no code detected yet", false);
+          }
+        }
+      ).catch(err => {
+        readerEl.innerHTML = '❌ Could not start camera: ' + err;
+      });
+    }
+
+    function escapeHtml(unsafe) {
+      return String(unsafe)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/\"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    window.addEventListener('load', requestPermissionAndStart);
+    window.addEventListener('beforeunload', () => {
+      if (scanner) {
+        try { scanner.stop(); scanner.clear(); } catch(e){}
+      }
+    });
+  </script>
+</body>
+</html>
